@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>本日の指名ツール</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- SheetJS (XLSX) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #f0f4f8;
+            --card-bg: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --primary-light: #eff6ff;
+            --primary-border: #bfdbfe;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --shadow-soft: 0 10px 30px -5px rgba(0, 0, 0, 0.05), 0 8px 15px -6px rgba(0, 0, 0, 0.03);
+            --shadow-hover: 0 20px 35px -5px rgba(37, 99, 235, 0.15), 0 10px 15px -6px rgba(37, 99, 235, 0.05);
+            --success: #10b981;
+            --success-light: #ecfdf5;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Noto Sans JP', 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 1.5rem;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(at 0% 0%, hsla(210, 100%, 96%, 1) 0px, transparent 50%),
+                radial-gradient(at 50% 0%, hsla(220, 100%, 95%, 1) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, hsla(230, 100%, 96%, 1) 0px, transparent 50%);
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            width: 100%;
+            max-width: 500px;
+            padding: 3rem 2.5rem;
+            border-radius: 28px;
+            box-shadow: var(--shadow-soft);
+            text-align: center;
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 6px;
+            background: linear-gradient(90deg, #3b82f6, #60a5fa);
+        }
+
+        .card:hover {
+            box-shadow: var(--shadow-hover);
+            transform: translateY(-2px);
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            color: var(--primary);
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+            line-height: 1.5;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background-color: var(--primary-light);
+            color: var(--primary);
+            padding: 0.5rem 1.2rem;
+            border-radius: 9999px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            margin-bottom: 2rem;
+            border: 1px solid var(--primary-border);
+            transition: all 0.3s ease;
+        }
+
+        .status-badge.empty {
+            background-color: #fee2e2;
+            color: #ef4444;
+            border-color: #fca5a5;
+        }
+
+        .display-area {
+            min-height: 160px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 2.5rem;
+            background-color: #fafbfc;
+            border-radius: 20px;
+            border: 1px dashed #e2e8f0;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+        }
+
+        .display-area.active {
+            background-color: #ffffff;
+            border-style: solid;
+            border-color: var(--primary-border);
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.02);
+        }
+
+        .placeholder-text {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .name-text {
+            font-size: 2.8rem;
+            font-weight: 700;
+            color: var(--text-main);
+            word-break: break-all;
+            line-height: 1.2;
+            transition: all 0.1s ease;
+        }
+
+        .name-text.shuffling {
+            font-size: 2.6rem;
+            color: #94a3b8;
+            filter: blur(1.5px);
+            transform: scale(0.96);
+        }
+
+        .name-text.result {
+            font-size: 3.4rem;
+            color: var(--primary);
+            animation: popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            padding: 1.1rem 2rem;
+            font-size: 1.1rem;
+            font-weight: 700;
+            border-radius: 16px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            outline: none;
+            user-select: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: white;
+            box-shadow: 0 4px 14px 0 rgba(59, 130, 246, 0.35);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px 0 rgba(59, 130, 246, 0.45);
+        }
+
+        .btn-primary:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        .btn-primary:disabled {
+            background: #cbd5e1;
+            color: #94a3b8;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background-color: var(--primary-light);
+            color: var(--primary);
+            border: 1px solid var(--primary-border);
+            box-shadow: 0 2px 4px 0 rgba(59, 130, 246, 0.05);
+        }
+
+        .btn-secondary:hover {
+            background-color: #dbeafe;
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary:active {
+            transform: translateY(0);
+        }
+
+        .btn-reset {
+            background-color: #fee2e2;
+            color: #dc2626;
+            border: 1px solid #fca5a5;
+            margin-top: 1rem;
+        }
+
+        .btn-reset:hover {
+            background-color: #fecaca;
+            transform: translateY(-1px);
+        }
+
+        .utility-area {
+            margin-top: 1.5rem;
+            display: flex;
+            justify-content: center;
+            gap: 0.8rem;
+            border-top: 1px dashed #e2e8f0;
+            padding-top: 1.2rem;
+        }
+
+        .btn-small {
+            width: auto !important;
+            padding: 0.6rem 1.2rem !important;
+            font-size: 0.9rem !important;
+            border-radius: 12px !important;
+        }
+
+        /* ファイルアップロードUI */
+        .file-upload-container {
+            margin-bottom: 2rem;
+        }
+
+        .file-dropzone {
+            border: 2px dashed var(--primary-border);
+            border-radius: 20px;
+            padding: 2.5rem 1.5rem;
+            background-color: var(--primary-light);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .file-dropzone:hover {
+            background-color: #dbeafe;
+            border-color: var(--primary);
+            transform: scale(1.01);
+        }
+
+        .file-icon {
+            font-size: 2.5rem;
+            color: var(--primary);
+        }
+
+        .file-text {
+            font-size: 0.95rem;
+            color: var(--text-main);
+            font-weight: 500;
+        }
+
+        .file-subtext {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        /* 当選履歴エリア */
+        .history-section {
+            margin-top: 2.5rem;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 1.5rem;
+            text-align: left;
+        }
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.8rem;
+        }
+
+        .history-title {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .clear-history-btn {
+            font-size: 0.8rem;
+            color: #ef4444;
+            background: none;
+            border: none;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .clear-history-btn:hover {
+            color: #dc2626;
+        }
+
+        .history-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            max-height: 100px;
+            overflow-y: auto;
+            padding-right: 0.2rem;
+        }
+
+        .history-list::-webkit-scrollbar {
+            width: 4px;
+        }
+        .history-list::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .history-list::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .history-chip {
+            background-color: #f1f5f9;
+            color: #475569;
+            padding: 0.3rem 0.75rem;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            animation: chipIn 0.3s ease forwards;
+        }
+
+        .history-chip.current {
+            background-color: var(--primary-light);
+            color: var(--primary);
+            border: 1px solid var(--primary-border);
+            font-weight: 700;
+        }
+
+        /* スピナー */
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid var(--primary-light);
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 2rem auto;
+        }
+
+        .help-text {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 1.5rem;
+            line-height: 1.5;
+        }
+
+        .link-action {
+            color: var(--primary);
+            font-weight: 600;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        .link-action:hover {
+            color: var(--primary-hover);
+        }
+
+        /* キーフレームアニメーション */
+        @keyframes popIn {
+            0% {
+                opacity: 0;
+                transform: scale(0.3);
+            }
+            50% {
+                transform: scale(1.1);
+            }
+            70% {
+                transform: scale(0.95);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        @keyframes chipIn {
+            from {
+                opacity: 0;
+                transform: translateY(5px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            background-color: #1e293b;
+            color: white;
+            padding: 0.8rem 1.5rem;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 1000;
+        }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h1>本日の指名ツール</h1>
+        <div class="subtitle" id="subtitle-text">授業であたる人をランダムに選出します</div>
+
+        <!-- 1. 自動読込のローディングスピナー -->
+        <div id="loading-container" class="hidden">
+            <div class="loading-spinner"></div>
+            <div class="file-subtext">class.xlsx を自動読み込み中...</div>
+        </div>
+
+        <!-- 2. ファイル選択フォールバックUI -->
+        <div id="file-picker-container" class="file-upload-container hidden">
+            <div class="file-dropzone" onclick="document.getElementById('excel-file-input').click()">
+                <div class="file-icon">📊</div>
+                <div class="file-text"><strong>class.xlsx</strong> を選択してください</div>
+                <div class="file-subtext">またはここへファイルをドラッグ＆ドロップ</div>
+            </div>
+            <input type="file" id="excel-file-input" class="file-input" accept=".xlsx, .xls" onchange="handleFileSelect(event)">
+            
+            <div class="help-text">
+                ※Excelファイルは1列目に名前が並んでいる形式に対応しています。<br>
+                テスト用のExcelファイル（class.xlsx）が必要な場合は、<span class="link-action" onclick="generateDummyExcel()">ここをクリックしてサンプルExcelファイルをダウンロード</span>し、このフォルダに配置するか、ファイル選択で読み込ませてください。
+            </div>
+        </div>
+
+        <!-- 3. メインの抽選機能UI -->
+        <div id="app-container" class="hidden">
+            <!-- 残り人数 -->
+            <div class="status-badge" id="status-badge">
+                残り人数: <span id="remaining-count">0</span> / <span id="total-count">0</span> 人
+            </div>
+
+            <!-- 名前表示エリア -->
+            <div class="display-area" id="display-area">
+                <div class="placeholder-text" id="placeholder-text">誰が当たるかな？</div>
+                <div class="name-text hidden" id="name-text"></div>
+            </div>
+
+            <!-- ボタンエリア -->
+            <div class="button-area">
+                <!-- 「今日あたる人は？」ボタン -->
+                <button class="btn btn-primary" id="btn-draw" onclick="startDraw()">今日あたる人は？</button>
+                
+                <!-- 「さらに当ててみる」ボタン (結果表示後に出現) -->
+                <button class="btn btn-secondary hidden" id="btn-next" onclick="prepareNext()">さらに当ててみる</button>
+                
+                <!-- リセットボタン (全員終了時) -->
+                <button class="btn btn-reset hidden" id="btn-reset" onclick="resetDrawHistory()">履歴をリセットしてやり直す</button>
+            </div>
+
+            <!-- ユーティリティエリア -->
+            <div class="utility-area">
+                <button class="btn btn-secondary btn-small" id="btn-class-file" onclick="reloadClassFile()">クラスファイル</button>
+            </div>
+
+            <!-- 履歴表示エリア -->
+            <div class="history-section hidden" id="history-section">
+                <div class="history-header">
+                    <span class="history-title">本日の当選履歴</span>
+                    <button class="clear-history-btn" onclick="resetDrawHistory()">リセット</button>
+                </div>
+                <div class="history-list" id="history-list">
+                    <!-- チップで当選履歴を表示 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div class="toast" id="toast">メッセージ</div>
+
+    <script>
+        let students = []; // 全員の名簿
+        let remainingStudents = []; // まだ当たっていない生徒
+        let selectedStudents = []; // すでに当たった生徒
+        let isShuffling = false;
+
+        // ローカルストレージキー（再読み込み時に状態を保護）
+        const STORAGE_KEYS = {
+            STUDENTS: 'class_drawer_students',
+            REMAINING: 'class_drawer_remaining',
+            SELECTED: 'class_drawer_selected'
+        };
+
+        window.onload = function() {
+            // ドラッグ＆ドロップイベント設定
+            const dropzone = document.querySelector('.file-dropzone');
+            
+            dropzone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropzone.style.backgroundColor = '#dbeafe';
+                dropzone.style.borderColor = 'var(--primary)';
+            });
+
+            dropzone.addEventListener('dragleave', () => {
+                dropzone.style.backgroundColor = 'var(--primary-light)';
+                dropzone.style.borderColor = 'var(--primary-border)';
+            });
+
+            dropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropzone.style.backgroundColor = 'var(--primary-light)';
+                dropzone.style.borderColor = 'var(--primary-border)';
+                
+                if (e.dataTransfer.files.length > 0) {
+                    const file = e.dataTransfer.files[0];
+                    if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+                        processFile(file);
+                    } else {
+                        alert("Excelファイル（.xlsx または .xls）を選択してください。");
+                    }
+                }
+            });
+
+            loadFromStorageOrFetch();
+        };
+
+        // データの復元または class.xlsx の自動フェッチ
+        async function loadFromStorageOrFetch() {
+            const savedStudents = localStorage.getItem(STORAGE_KEYS.STUDENTS);
+            const savedRemaining = localStorage.getItem(STORAGE_KEYS.REMAINING);
+            const savedSelected = localStorage.getItem(STORAGE_KEYS.SELECTED);
+
+            if (savedStudents && savedRemaining && savedSelected) {
+                try {
+                    students = JSON.parse(savedStudents);
+                    remainingStudents = JSON.parse(savedRemaining);
+                    selectedStudents = JSON.parse(savedSelected);
+                    
+                    if (students.length > 0) {
+                        showAppUI();
+                        updateUI();
+                        showToast("以前のデータを読み込みました。");
+                        return;
+                    }
+                } catch (e) {
+                    console.error("Storage load error:", e);
+                }
+            }
+
+            // class.xlsx からの自動読み込みを試行
+            showLoading(true);
+            try {
+                // キャッシュ回避のためにタイムスタンプを付与
+                const response = await fetch('class.xlsx?t=' + new Date().getTime());
+                if (!response.ok) throw new Error('class.xlsx not found');
+                const arrayBuffer = await response.arrayBuffer();
+                processExcelData(new Uint8Array(arrayBuffer), true);
+            } catch (err) {
+                console.log("class.xlsx を自動検出できませんでした。ファイル選択を表示します。", err);
+                showLoading(false);
+                showFilePickerUI();
+            }
+        }
+
+        // UI表示切り替え
+        function showLoading(isLoading) {
+            const loader = document.getElementById('loading-container');
+            if (isLoading) {
+                loader.classList.remove('hidden');
+                document.getElementById('file-picker-container').classList.add('hidden');
+                document.getElementById('app-container').classList.add('hidden');
+            } else {
+                loader.classList.add('hidden');
+            }
+        }
+
+        function showFilePickerUI() {
+            document.getElementById('file-picker-container').classList.remove('hidden');
+            document.getElementById('app-container').classList.add('hidden');
+            document.getElementById('subtitle-text').innerText = "名簿データ（class.xlsx）を登録して開始します。";
+            showLoading(false);
+        }
+
+        function showAppUI() {
+            document.getElementById('file-picker-container').classList.add('hidden');
+            document.getElementById('app-container').classList.remove('hidden');
+            document.getElementById('subtitle-text').innerText = "授業であたる人をランダムに選出します。";
+            showLoading(false);
+        }
+
+        // ファイル選択時のイベントハンドラ
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                processFile(file);
+            }
+        }
+
+        // ファイルの読み込み処理
+        function processFile(file) {
+            showLoading(true);
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                processExcelData(data, false);
+            };
+            reader.onerror = function() {
+                alert("ファイルの読み込み中にエラーが発生しました。");
+                showFilePickerUI();
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Excelデータの解析
+        function processExcelData(data, isAuto = false) {
+            try {
+                const workbook = XLSX.read(data, { type: 'array' });
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                
+                let names = [];
+                for (let i = 0; i < rows.length; i++) {
+                    const row = rows[i];
+                    if (row && row.length > 0) {
+                        const val = String(row[0] || '').trim();
+                        // 空文字や一般的なヘッダー項目は除外
+                        if (val && !['名前', '氏名', 'name', 'Name', '生徒名', '生徒', '氏', '名', 'NO', 'No', 'no'].includes(val)) {
+                            names.push(val);
+                        }
+                    }
+                }
+                
+                if (names.length === 0) {
+                    alert('Excelの1列目（A列）から名前が見つかりませんでした。A列に名前があるか確認してください。');
+                    if (!isAuto) showFilePickerUI();
+                    return;
+                }
+                
+                // 重複を削除して初期化
+                students = [...new Set(names)];
+                remainingStudents = [...students];
+                selectedStudents = [];
+                
+                saveToStorage();
+                showAppUI();
+                prepareNext(); // 画面表示を初期状態に戻す
+                updateUI();
+                showToast(`名簿から ${students.length} 名を読み込みました！`);
+            } catch (e) {
+                alert('Excelファイルの解析に失敗しました。ファイルが破損していないかご確認ください。');
+                console.error(e);
+                if (!isAuto) showFilePickerUI();
+            }
+        }
+
+        // ローカルストレージにデータを保存
+        function saveToStorage() {
+            localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
+            localStorage.setItem(STORAGE_KEYS.REMAINING, JSON.stringify(remainingStudents));
+            localStorage.setItem(STORAGE_KEYS.SELECTED, JSON.stringify(selectedStudents));
+        }
+
+        // UI情報の更新
+        function updateUI() {
+            const badge = document.getElementById('status-badge');
+            
+            if (remainingStudents.length === 0) {
+                badge.classList.add('empty');
+                badge.innerText = '全員が当たりました！';
+                
+                // 全員当たった場合は「今日あたる人は？」ボタンを非表示にし、リセットボタンを表示
+                document.getElementById('btn-draw').classList.add('hidden');
+                document.getElementById('btn-next').classList.add('hidden');
+                document.getElementById('btn-reset').classList.remove('hidden');
+            } else {
+                badge.classList.remove('empty');
+                badge.innerHTML = `残り人数: <span id="remaining-count">${remainingStudents.length}</span> / <span id="total-count">${students.length}</span> 人`;
+            }
+            
+            // 履歴の更新
+            const historySection = document.getElementById('history-section');
+            const historyList = document.getElementById('history-list');
+            historyList.innerHTML = '';
+            
+            if (selectedStudents.length > 0) {
+                historySection.classList.remove('hidden');
+                // 最新の当選者が最初に来るように逆順で表示
+                for (let i = selectedStudents.length - 1; i >= 0; i--) {
+                    const chip = document.createElement('span');
+                    chip.className = 'history-chip';
+                    if (i === selectedStudents.length - 1) {
+                        chip.classList.add('current'); // 最新の当選者をハイライト
+                    }
+                    chip.innerText = `${i + 1}番目: ${selectedStudents[i]}`;
+                    historyList.appendChild(chip);
+                }
+            } else {
+                historySection.classList.add('hidden');
+            }
+        }
+
+        // 抽選の開始
+        function startDraw() {
+            if (isShuffling) return;
+            if (remainingStudents.length === 0) {
+                showToast("全員が選ばれました。リセットしてください。");
+                return;
+            }
+
+            isShuffling = true;
+            
+            const displayArea = document.getElementById('display-area');
+            const placeholder = document.getElementById('placeholder-text');
+            const nameText = document.getElementById('name-text');
+            const btnDraw = document.getElementById('btn-draw');
+            
+            placeholder.classList.add('hidden');
+            nameText.classList.remove('hidden');
+            nameText.className = 'name-text shuffling';
+            displayArea.classList.add('active');
+            btnDraw.disabled = true;
+
+            // シャッフル中も他の生徒の名前を流れるように表示する演出（全生徒リストを使用）
+            const pool = students.length > 1 ? students : remainingStudents;
+            let duration = 1200; // 1.2秒間シャッフル
+            let intervalTime = 50;
+            let elapsed = 0;
+
+            function shuffleEffect() {
+                const randomIndex = Math.floor(Math.random() * pool.length);
+                nameText.innerText = pool[randomIndex];
+
+                elapsed += intervalTime;
+                if (elapsed < duration) {
+                    if (elapsed > duration * 0.7) {
+                        intervalTime = 90; // 徐々にスピードを落とす
+                    }
+                    if (elapsed > duration * 0.9) {
+                        intervalTime = 160;
+                    }
+                    setTimeout(shuffleEffect, intervalTime);
+                } else {
+                    finishDraw();
+                }
+            }
+
+            setTimeout(shuffleEffect, intervalTime);
+        }
+
+        // 抽選結果の確定
+        function finishDraw() {
+            const randomIndex = Math.floor(Math.random() * remainingStudents.length);
+            const winner = remainingStudents[randomIndex];
+
+            // データ更新
+            remainingStudents.splice(randomIndex, 1);
+            selectedStudents.push(winner);
+            saveToStorage();
+
+            // 表示更新
+            const nameText = document.getElementById('name-text');
+            nameText.className = 'name-text result';
+            nameText.innerText = winner;
+
+            // 紙吹雪エフェクト
+            triggerConfetti();
+
+            isShuffling = false;
+
+            // ボタン表示切り替え
+            document.getElementById('btn-draw').classList.add('hidden');
+            
+            if (remainingStudents.length === 0) {
+                document.getElementById('btn-reset').classList.remove('hidden');
+            } else {
+                document.getElementById('btn-next').classList.remove('hidden');
+            }
+
+            updateUI();
+        }
+
+        // 紙吹雪を散らす
+        function triggerConfetti() {
+            confetti({
+                particleCount: 80,
+                spread: 60,
+                origin: { y: 0.65 },
+                colors: ['#2563eb', '#60a5fa', '#93c5fd', '#dbeafe', '#ffffff'] // 青・白ベース
+            });
+        }
+
+        // さらに当ててみる（リセットせず、次の抽選に備える）
+        function prepareNext() {
+            const displayArea = document.getElementById('display-area');
+            const placeholder = document.getElementById('placeholder-text');
+            const nameText = document.getElementById('name-text');
+            
+            displayArea.classList.remove('active');
+            placeholder.classList.remove('hidden');
+            nameText.classList.add('hidden');
+            nameText.innerText = '';
+            
+            const btnDraw = document.getElementById('btn-draw');
+            btnDraw.disabled = false;
+            btnDraw.classList.remove('hidden');
+            
+            document.getElementById('btn-next').classList.add('hidden');
+            document.getElementById('btn-reset').classList.add('hidden');
+        }
+
+        // 履歴のリセット
+        function resetDrawHistory() {
+            if (confirm("抽選履歴をリセットして、最初からやり直しますか？")) {
+                remainingStudents = [...students];
+                selectedStudents = [];
+                saveToStorage();
+                
+                prepareNext();
+                updateUI();
+                showToast("抽選履歴をリセットしました。");
+            }
+        }
+
+        // クラスファイルの再読み込み
+        async function reloadClassFile() {
+            showLoading(true);
+            try {
+                // キャッシュ回避のためにタイムスタンプを付与
+                const response = await fetch('class.xlsx?t=' + new Date().getTime());
+                if (!response.ok) throw new Error('Failed to fetch class.xlsx');
+                const arrayBuffer = await response.arrayBuffer();
+                processExcelData(new Uint8Array(arrayBuffer), false);
+            } catch (err) {
+                console.warn("class.xlsx の自動フェッチに失敗しました。手動でファイルを選択します。", err);
+                showToast("自動読み込みに失敗したため、ファイルを選択してください。");
+                // ファイル入力要素をクリックしてダイアログを開く
+                document.getElementById('excel-file-input').click();
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // テスト用の class.xlsx をその場で生成してダウンロード
+        function generateDummyExcel() {
+            const dummyData = [
+                ["氏名"],
+                ["佐藤 健太郎"],
+                ["鈴木 恵美"],
+                ["高橋 拓也"],
+                ["田中 優子"],
+                ["伊藤 俊介"],
+                ["渡辺 麻衣"],
+                ["山本 大樹"],
+                ["中村 七海"],
+                ["小林 翔太"],
+                ["加藤 美穂"],
+                ["吉田 翼"],
+                ["山田 莉子"],
+                ["佐々木 陸"],
+                ["山口 明香"],
+                ["松本 陽介"]
+            ];
+            
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(dummyData);
+            XLSX.utils.book_append_sheet(wb, ws, "生徒名簿");
+            
+            XLSX.writeFile(wb, "class.xlsx");
+            showToast("テスト用の class.xlsx をダウンロードしました！");
+        }
+
+        // トースト通知表示
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
